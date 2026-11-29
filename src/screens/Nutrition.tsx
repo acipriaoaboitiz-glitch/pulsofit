@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
 import type { ComponentType } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, Cookie, Copy, History, Moon, Plus, ScanBarcode, Search, Sparkles, Trash2, Utensils } from 'lucide-react'
+import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, Cookie, Copy, History, Moon, Plus, ScanBarcode, Search, Sparkles, Trash2, Utensils, MessageCircle } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useUI } from '../lib/ui'
+import { useAiOn } from '../lib/ai'
 import { MEALS, addDays, cn, defaultMeal, fmt, haptic, prettyDate, todayKey } from '../lib/utils'
 import type { FoodLog, Meal } from '../lib/types'
 import { MacroBar, PageHeader } from '../components/bits'
@@ -111,6 +112,7 @@ function Entry({ f }: { f: FoodLog }) {
 
 export function Nutrition() {
   const { state, targets, totals, aiRemaining, addFood } = useStore()
+  const aiOn = useAiOn()
   const ui = useUI()
   const [date, setDate] = useState(todayKey())
   const [added, setAdded] = useState<string | null>(null)
@@ -216,6 +218,23 @@ export function Nutrition() {
               <MacroBar label="Grasas" value={t.fat} target={targets.fat} color="#8B5CF6" />
             </div>
           </section>
+
+          {aiOn && (
+            <button
+              onClick={() => ui.open('chat', { date })}
+              className="flex w-full items-center gap-3 rounded-[26px] border border-neon/30 p-4 text-left transition active:scale-[0.99]"
+              style={{ background: 'linear-gradient(135deg, rgba(139,92,246,0.3), rgba(11,15,23,0.92) 75%)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14)' }}
+            >
+              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-neon text-white">
+                <MessageCircle size={22} />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-extrabold">Cuéntame qué has comido</span>
+                <span className="block text-[12px] text-white/50">Chat de nutrición con IA · busca etiquetas de marca</span>
+              </span>
+              <ChevronRight size={18} className="shrink-0 text-white/35" />
+            </button>
+          )}
 
           <MagicBar suggestions={SUGGESTIONS} />
 

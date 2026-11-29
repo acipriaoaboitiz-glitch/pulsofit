@@ -18,6 +18,7 @@ export type SheetName =
   | 'account'
   | 'profile'
   | 'custom'
+  | 'chat'
 
 interface SheetState {
   name: SheetName

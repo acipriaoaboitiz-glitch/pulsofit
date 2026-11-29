@@ -17,6 +17,7 @@ import { QuickMenu } from './features/QuickMenu'
 import { ScannerSheet } from './features/ScannerSheet'
 import { PhotoSheet } from './features/PhotoSheet'
 import { ProductSheet } from './features/ProductSheet'
+import { ChatSheet } from './features/ChatSheet'
 import { CustomSheet, SearchSheet } from './features/SearchSheet'
 import { ProfileSheet } from './features/ProfileSheet'
 import { ActiveWorkout } from './features/ActiveWorkout'
@@ -80,6 +81,7 @@ function Shell({ ready }: { ready: boolean }) {
       <ScannerSheet />
       <PhotoSheet />
       <SearchSheet />
+      <ChatSheet />
       <ProductSheet />
       <CustomSheet />
       <StartSheet />

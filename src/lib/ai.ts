@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react'
 import { supabase } from './supabase'
 import type { MagicItem } from './parser'
 
@@ -110,4 +111,13 @@ export function aiAvailable(): Promise<boolean> {
       return false
     })
   return status
+}
+
+/** `aiAvailable` as a hook: false until the server confirms it. */
+export function useAiOn(): boolean {
+  const [on, setOn] = useState(false)
+  useEffect(() => {
+    void aiAvailable().then(setOn)
+  }, [])
+  return on
 }
