@@ -169,7 +169,8 @@ export function Gym() {
     <div className="px-4 pb-8 lg:px-0">
       <PageHeader
         title="Gimnasio"
-        sub="Tu semana de lunes a viernes"
+        accent="#8B5CF6"
+        sub="Lunes a viernes"
         right={
           <button
             className="btn-ghost shrink-0 whitespace-nowrap !rounded-2xl !px-3.5 !py-2.5 text-[13px]"
@@ -184,7 +185,7 @@ export function Gym() {
       />
 
       <div className="space-y-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-6 lg:space-y-0">
-        <MagicBar className="lg:col-span-12" />
+        <MagicBar className="lg:col-span-12" placeholders={['Press banca 4x8 80kg', 'Sentadilla 3x10 100', 'Press militar 3x12 30kg']} />
 
         <WeekPlan className="lg:col-span-8" day={day} onDay={setDay} onEdit={setEditing} />
         <SessionPanel day={day} className="hidden lg:col-span-4 lg:block lg:sticky lg:top-8" />

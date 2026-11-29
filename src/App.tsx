@@ -25,6 +25,7 @@ import { TreadmillSheet } from './features/TreadmillSheet'
 import { AddExerciseSheet, MagicSheet, QuickActivitySheet, StepSyncer } from './features/GlobalSheets'
 
 const TAB_ORDER = ['hoy', 'nutricion', 'gimnasio', 'actividad'] as const
+const TAB_TONE = { hoy: '#06B6D4', nutricion: '#10B981', gimnasio: '#8B5CF6', actividad: '#F97316' } as const
 
 function Shell({ ready }: { ready: boolean }) {
   const { state } = useStore()
@@ -52,6 +53,7 @@ function Shell({ ready }: { ready: boolean }) {
 
   return (
     <div className="page-bg h-full min-h-screen w-full">
+      <div aria-hidden className="tab-halo" style={{ backgroundColor: TAB_TONE[tab] }} />
       <SideNav />
       <div className="h-full w-full lg:pl-64">
       <main ref={scroller} className="h-full overflow-y-auto overflow-x-hidden overscroll-contain pb-[calc(120px+var(--safe-bottom))] lg:pb-0">

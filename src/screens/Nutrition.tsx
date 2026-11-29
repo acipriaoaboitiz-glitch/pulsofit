@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import type { ComponentType } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, Cookie, Copy, History, Moon, Plus, ScanBarcode, Search, Sparkles, Trash2, Utensils, MessageCircle } from 'lucide-react'
+import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, Cookie, Copy, History, Moon, Plus, ScanBarcode, Search, Sparkles, Trash2, Utensils } from 'lucide-react'
 import { useStore } from '../lib/store'
 import { useUI } from '../lib/ui'
 import { useAiOn } from '../lib/ai'
@@ -10,6 +10,7 @@ import type { FoodLog, Meal } from '../lib/types'
 import { MacroBar, PageHeader } from '../components/bits'
 import { Ring, SpringNumber } from '../components/Ring'
 import { MagicBar } from '../features/MagicBar'
+import { ChatLauncher } from '../components/ChatLauncher'
 import { SuperStaples } from '../features/SuperStaples'
 import { useDesktop } from '../lib/useMedia'
 import { AI_PHOTO_LIMIT } from '../lib/store'
@@ -160,6 +161,7 @@ export function Nutrition() {
     <div className="px-4 pb-8 lg:px-0 lg:pb-0">
       <PageHeader
         title="Nutrición"
+        accent="#10B981"
         sub={`${Math.max(0, targets.kcal - t.consumed + t.burned)} kcal libres`}
         right={
           <div className="flex items-center gap-1 rounded-2xl border border-white/[0.08] bg-white/[0.04] p-1" style={{ boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08)' }}>
@@ -219,24 +221,10 @@ export function Nutrition() {
             </div>
           </section>
 
-          {aiOn && (
-            <button
-              onClick={() => ui.open('chat', { date })}
-              className="flex w-full items-center gap-3 rounded-[26px] border border-neon/30 p-4 text-left transition active:scale-[0.99]"
-              style={{ background: 'linear-gradient(135deg, rgba(139,92,246,0.3), rgba(11,15,23,0.92) 75%)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.14)' }}
-            >
-              <span className="grid h-11 w-11 shrink-0 place-items-center rounded-2xl bg-neon text-white">
-                <MessageCircle size={22} />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-[15px] font-extrabold">Cuéntame qué has comido</span>
-                <span className="block text-[12px] text-white/50">Chat de nutrición con IA · busca etiquetas de marca</span>
-              </span>
-              <ChevronRight size={18} className="shrink-0 text-white/35" />
-            </button>
-          )}
+          <ChatLauncher date={date} />
 
-          <MagicBar suggestions={SUGGESTIONS} />
+          {/* without the AI, food is typed here */}
+          {!aiOn && <MagicBar suggestions={SUGGESTIONS} placeholders={SUGGESTIONS.slice(0, 4)} />}
 
           <section className="grid grid-cols-2 gap-3 lg:gap-4">
             <motion.button

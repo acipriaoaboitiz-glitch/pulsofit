@@ -53,7 +53,7 @@ function describe(it: MagicItem): { icon: typeof Utensils; title: string; sub: s
   }
 }
 
-export function MagicBar({ className, suggestions, autoFocus }: { className?: string; suggestions?: string[]; autoFocus?: boolean }) {
+export function MagicBar({ className, suggestions, autoFocus, placeholders = EXAMPLES, mic = true }: { className?: string; suggestions?: string[]; autoFocus?: boolean; placeholders?: string[]; mic?: boolean }) {
   const { state, addFood, addWater, addSteps, addCardio, addSession, addCustomExercise, setActive, aiTextRemaining, bumpAi } = useStore()
   const [text, setText] = useState('')
   const [aiItems, setAiItems] = useState<MagicItem[] | null>(null)
@@ -112,7 +112,7 @@ export function MagicBar({ className, suggestions, autoFocus }: { className?: st
     setNote(null)
     try {
       const out = await aiQuickParse(text)
-      if (out === null) setNote('La IA no está disponible ahora (modo local o sin clave). Usa un formato como «200g de pollo» o «press banca 4x8 80kg».')
+      if (out === null) setNote('Ahora mismo la IA no responde. Prueba a escribirlo así: «200g de pollo» o «press banca 4x8 80kg».')
       else if (out.length === 0) setNote('La IA tampoco ha encontrado nada que registrar.')
       else {
         setAiItems(out)
@@ -197,7 +197,8 @@ export function MagicBar({ className, suggestions, autoFocus }: { className?: st
   }
 
   const total = items.reduce((a, i) => a + (i.kind === 'food' ? i.kcal : 0), 0)
-  const placeholder = useMemo(() => EXAMPLES[Math.floor(Math.random() * EXAMPLES.length)], [])
+  const [pick] = useState(Math.random)
+  const placeholder = placeholders[Math.floor(pick * placeholders.length)]
 
   return (
     <div className={className}>
@@ -219,7 +220,7 @@ export function MagicBar({ className, suggestions, autoFocus }: { className?: st
             <X size={17} />
           </button>
         )}
-        {canSpeak && (
+        {mic && canSpeak && (
           <button aria-label={listening ? 'Parar dictado' : 'Dictar por voz'} onClick={toggleMic} className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-xl transition active:scale-90', listening ? 'bg-neon text-white' : 'bg-white/[0.07] text-white/70')}>
             <Mic size={18} />
           </button>

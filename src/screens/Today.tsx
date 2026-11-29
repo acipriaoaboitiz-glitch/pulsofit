@@ -13,6 +13,8 @@ import { WeightCard } from '../components/WeightCard'
 import { WeekStrip } from '../components/WeekStrip'
 import { MagicBar } from '../features/MagicBar'
 import { QuickActions } from '../components/QuickActions'
+import { ChatLauncher } from '../components/ChatLauncher'
+import { useAiOn } from '../lib/ai'
 import { STEP_GOAL } from '../features/ActivityPanel'
 import { TreadmillQuick } from '../features/TreadmillSheet'
 import { useDesktop } from '../lib/useMedia'
@@ -162,6 +164,7 @@ function WorkoutCard({ date }: { date: string }) {
 export function Today() {
   const { targets, totals, streak, state } = useStore()
   const desk = useDesktop()
+  const aiOn = useAiOn()
   const [date, setDate] = useState(todayKey())
   if (!targets || !state.profile) return null
 
@@ -189,9 +192,12 @@ export function Today() {
         <WeekStrip selected={date} onSelect={setDate} />
       </div>
 
-      <QuickActions date={date} className="mt-4 lg:hidden" />
+      <ChatLauncher date={date} className="mt-4 lg:mt-5" />
 
-      <MagicBar className="mt-4 lg:mt-5" />
+      <QuickActions date={date} className="mt-3 lg:hidden" />
+
+      {/* food goes through the chat when it is on: this bar is then for everything else */}
+      <MagicBar className="mt-3" mic={!aiOn} placeholders={aiOn ? ['Agua, pasos, cinta o series…'] : undefined} />
 
       <div className="mt-4 space-y-4 lg:mt-6 lg:grid lg:grid-cols-12 lg:items-stretch lg:gap-6 lg:space-y-0">
         {/* left: calories hero + macros */}

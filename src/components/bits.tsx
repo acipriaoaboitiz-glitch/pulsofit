@@ -2,11 +2,16 @@ import { motion } from 'framer-motion'
 import type { ReactNode } from 'react'
 import { cn, fmt } from '../lib/utils'
 
-export function PageHeader({ title, sub, right }: { title: string; sub?: string; right?: ReactNode }) {
+export function PageHeader({ title, sub, right, accent = '#10B981' }: { title: string; sub?: string; right?: ReactNode; accent?: string }) {
   return (
-    <header className="flex items-end justify-between px-5 pb-4 pt-4 lg:px-0 lg:pb-6 lg:pt-0">
-      <div>
-        {sub && <p className="label mb-1">{sub}</p>}
+    <header className="flex items-end justify-between gap-3 px-1 pb-4 pt-4 lg:px-0 lg:pb-6 lg:pt-0">
+      <div className="min-w-0">
+        {sub && (
+          <p className="label mb-1.5 flex items-center gap-2">
+            <span className="h-1.5 w-5 shrink-0 rounded-full" style={{ background: accent, boxShadow: `0 0 10px ${accent}` }} />
+            <span className="truncate">{sub}</span>
+          </p>
+        )}
         <h1 className="text-[28px] font-extrabold leading-none tracking-tight lg:text-[36px]">{title}</h1>
       </div>
       {right}

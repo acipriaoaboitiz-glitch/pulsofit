@@ -24,6 +24,8 @@ export interface ChatAiItem {
 
 export interface ChatAnswer {
   reply: string
+  /** transcript of the voice note, "" without audio */
+  heard: string
   meal: '' | 'desayuno' | 'comida' | 'cena' | 'snack'
   items: ChatAiItem[]
 }
@@ -73,6 +75,8 @@ export async function sendChat(input: {
   draft: DraftItem[]
   context: string
   image?: string
+  /** WAV data URL */
+  audio?: string
 }): Promise<ChatAnswer> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const token = (await supabase?.auth.getSession())?.data.session?.access_token
@@ -99,7 +103,7 @@ export async function sendChat(input: {
     res = await fetch('/api/chat', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ messages: input.messages, draft, context: input.context, image: base64, mimeType: meta ? /data:(.*?);/.exec(meta)?.[1] : undefined }),
+      body: JSON.stringify({ messages: input.messages, draft, context: input.context, image: base64, mimeType: meta ? /data:(.*?);/.exec(meta)?.[1] : undefined, audio: input.audio?.split(',')[1] }),
     })
   } catch {
     throw new Error('Sin conexión. Revisa internet e inténtalo de nuevo.')
@@ -113,7 +117,7 @@ export async function sendChat(input: {
     throw new Error(j.error ?? 'No he podido responder. Inténtalo de nuevo.')
   }
   const data = (await res.json()) as Partial<ChatAnswer>
-  return { reply: data.reply ?? '', meal: data.meal ?? '', items: Array.isArray(data.items) ? data.items : [] }
+  return { reply: data.reply ?? '', heard: data.heard ?? '', meal: data.meal ?? '', items: Array.isArray(data.items) ? data.items : [] }
 }
 
 // ------------------------------------------------------------------ from the AI's list to the draft

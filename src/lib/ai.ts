@@ -102,10 +102,26 @@ export async function aiQuickParse(text: string, mode: 'log' | 'food' = 'log'): 
 }
 
 let status: Promise<boolean> | null = null
+const AI_SEEN = 'apex.ai'
+const seenOn = () => {
+  try {
+    return localStorage.getItem(AI_SEEN) === '1'
+  } catch {
+    return false
+  }
+}
 /** Is the AI configured on the server? Asked once per session so the app never offers a button that cannot work. */
 export function aiAvailable(): Promise<boolean> {
   status ??= fetch('/api/quick-parse')
-    .then(async (r) => r.ok && (r.headers.get('content-type') ?? '').includes('json') && ((await r.json()) as { ai?: boolean }).ai === true)
+    .then(async (r) => {
+      const on = r.ok && (r.headers.get('content-type') ?? '').includes('json') && ((await r.json()) as { ai?: boolean }).ai === true
+      try {
+        localStorage.setItem(AI_SEEN, on ? '1' : '0')
+      } catch {
+        // private browsing: nothing to remember
+      }
+      return on
+    })
     .catch(() => {
       status = null // offline: ask again later
       return false
@@ -113,9 +129,9 @@ export function aiAvailable(): Promise<boolean> {
   return status
 }
 
-/** `aiAvailable` as a hook: false until the server confirms it. */
+/** `aiAvailable` as a hook: starts with the last known answer, then follows the server. */
 export function useAiOn(): boolean {
-  const [on, setOn] = useState(false)
+  const [on, setOn] = useState(seenOn)
   useEffect(() => {
     void aiAvailable().then(setOn)
   }, [])

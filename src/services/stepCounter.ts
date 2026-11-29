@@ -50,7 +50,7 @@ const errText = (e: unknown): string => (e instanceof Error ? e.message : String
 /** What can this device do right now? Never throws. */
 export async function getStepInfo(): Promise<StepInfo> {
   const h = await health()
-  if (!h) return { status: 'web', message: 'Modo web: el navegador no puede leer pasos en segundo plano. Usa los botones rápidos o instala la app móvil.' }
+  if (!h) return { status: 'web', message: 'Desde el navegador no puedo contar tus pasos. Apúntalos con los botones rápidos.' }
   try {
     const av = await h.isAvailable()
     if (!av.available) return { status: 'unavailable', message: av.reason ?? 'Health Connect / HealthKit no está disponible en este dispositivo.' }

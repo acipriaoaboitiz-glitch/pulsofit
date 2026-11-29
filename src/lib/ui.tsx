@@ -25,13 +25,15 @@ interface SheetState {
   meal: Meal
   date: string
   product?: FoodProduct
+  /** the chat opens already recording */
+  record?: boolean
 }
 
 interface UI {
   tab: Tab
   setTab: (t: Tab) => void
   sheet: SheetState | null
-  open: (name: SheetName, opts?: { meal?: Meal; product?: FoodProduct; date?: string }) => void
+  open: (name: SheetName, opts?: { meal?: Meal; product?: FoodProduct; date?: string; record?: boolean }) => void
   close: () => void
   summary: WorkoutSummary | null
   setSummary: (s: WorkoutSummary | null) => void
@@ -55,6 +57,7 @@ export function UIProvider({ children }: { children: ReactNode }) {
           meal: opts?.meal ?? cur?.meal ?? defaultMeal(),
           date: opts?.date ?? cur?.date ?? todayKey(),
           product: opts?.product,
+          record: opts?.record,
         })),
       close: () => setSheet(null),
       summary,

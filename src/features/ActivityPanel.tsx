@@ -120,7 +120,7 @@ export function ActivityPanel({ compact = false, onDone }: { compact?: boolean; 
           ))}
         </div>
         <div className="mt-3 flex gap-2">
-          <input className="input num" inputMode="numeric" placeholder="Cifra exacta (ej. 7342)" value={exact} onChange={(e) => setExact(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+          <input className="input num" inputMode="numeric" placeholder="Ej. 7342" value={exact} onChange={(e) => setExact(e.target.value.replace(/\D/g, '').slice(0, 6))} />
           <button
             className="btn-ghost !px-3.5 text-[13px]"
             disabled={!exactOk}
