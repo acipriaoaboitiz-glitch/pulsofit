@@ -31,13 +31,14 @@ export function HydrationCard({ date }: { date: string }) {
         <button
           onClick={() => add(-250)}
           aria-label="Quitar 250 mililitros"
-          className="grid h-7 w-7 place-items-center rounded-lg bg-white/[0.06] text-white/55 transition active:scale-90"
+          className="-my-1.5 grid h-11 w-11 place-items-center rounded-xl bg-white/[0.06] text-white/55 transition active:scale-90"
         >
-          <Minus size={14} />
+          <Minus size={18} />
         </button>
       </div>
 
-      <div className="relative mt-3 h-[92px] flex-1 overflow-hidden lg:min-h-[150px] rounded-2xl border border-aqua/20 bg-aqua/[0.045]">
+      {/* min-height, not height: on a phone there is no spare space and flex-1 would flatten the glass to nothing */}
+      <div className="relative mt-3 min-h-[104px] flex-1 overflow-hidden rounded-2xl border border-aqua/20 bg-aqua/[0.045] lg:min-h-[150px]">
         <motion.div className="absolute inset-x-0 bottom-0" initial={{ height: 0 }} animate={{ height: `${pct * 100}%` }} transition={{ type: 'spring', stiffness: 70, damping: 15 }}>
           {pct > 0.005 && (
             <div className="absolute inset-x-0 -top-[9px] h-[10px] overflow-hidden">

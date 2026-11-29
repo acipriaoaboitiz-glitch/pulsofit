@@ -18,6 +18,7 @@ import { ScannerSheet } from './features/ScannerSheet'
 import { PhotoSheet } from './features/PhotoSheet'
 import { ProductSheet } from './features/ProductSheet'
 import { ChatSheet } from './features/ChatSheet'
+import { DaySummary } from './features/DaySummary'
 import { CustomSheet, SearchSheet } from './features/SearchSheet'
 import { ProfileSheet } from './features/ProfileSheet'
 import { ActiveWorkout } from './features/ActiveWorkout'
@@ -84,6 +85,7 @@ function Shell({ ready }: { ready: boolean }) {
       <PhotoSheet />
       <SearchSheet />
       <ChatSheet />
+      <DaySummary ready={ready} />
       <ProductSheet />
       <CustomSheet />
       <StartSheet />

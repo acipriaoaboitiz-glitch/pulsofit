@@ -19,6 +19,7 @@ export type SheetName =
   | 'profile'
   | 'custom'
   | 'chat'
+  | 'daily'
 
 interface SheetState {
   name: SheetName

@@ -5,6 +5,7 @@ import { Camera, Check, ChevronDown, ChevronLeft, ChevronRight, Coffee, Cookie, 
 import { useStore } from '../lib/store'
 import { useUI } from '../lib/ui'
 import { useAiOn } from '../lib/ai'
+import { useDay } from '../lib/day'
 import { MEALS, addDays, cn, defaultMeal, fmt, haptic, prettyDate, todayKey } from '../lib/utils'
 import type { FoodLog, Meal } from '../lib/types'
 import { MacroBar, PageHeader } from '../components/bits'
@@ -115,7 +116,7 @@ export function Nutrition() {
   const { state, targets, totals, aiRemaining, addFood } = useStore()
   const aiOn = useAiOn()
   const ui = useUI()
-  const [date, setDate] = useState(todayKey())
+  const [date, setDate] = useDay()
   const [added, setAdded] = useState<string | null>(null)
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({})
   const t = totals(date)

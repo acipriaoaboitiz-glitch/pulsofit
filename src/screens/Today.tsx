@@ -15,6 +15,8 @@ import { MagicBar } from '../features/MagicBar'
 import { QuickActions } from '../components/QuickActions'
 import { ChatLauncher } from '../components/ChatLauncher'
 import { useAiOn } from '../lib/ai'
+import { useDay } from '../lib/day'
+import { SummaryButton } from '../features/DaySummary'
 import { STEP_GOAL } from '../features/ActivityPanel'
 import { TreadmillQuick } from '../features/TreadmillSheet'
 import { useDesktop } from '../lib/useMedia'
@@ -165,7 +167,7 @@ export function Today() {
   const { targets, totals, streak, state } = useStore()
   const desk = useDesktop()
   const aiOn = useAiOn()
-  const [date, setDate] = useState(todayKey())
+  const [date, setDate] = useDay()
   if (!targets || !state.profile) return null
 
   const t = totals(date)
@@ -186,6 +188,7 @@ export function Today() {
             </span>
           </div>
         </div>
+        <SummaryButton />
       </header>
 
       <div className="mt-4 lg:mt-6">
