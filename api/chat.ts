@@ -18,11 +18,11 @@ import { createClient } from '@supabase/supabase-js'
 const ENV: Record<string, string | undefined> = (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process?.env ?? {}
 
 const GUEST_LIMIT = 60
-const TIMEOUT_MS = 27_000
+/** wait for the first model, then for the backup (together they stay under maxDuration) */
+const TIMEOUTS_MS = [14_000, 27_000]
 export const config = { maxDuration: 60 }
-/** text is easy work for the light model; reading a label from a photo goes to the big one first */
-const TEXT_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
-const PHOTO_MODELS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite']
+/** the light model first (it answers in a second or two, also for label photos); the big one is the backup */
+const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.8-flash']
 
 const guestHits = new Map<string, { day: string; n: number }>()
 function guestAllowed(ip: string): boolean {
@@ -159,18 +159,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     contents,
     generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: SCHEMA },
   })
-  const base = image ? PHOTO_MODELS : TEXT_MODELS
-  const models = ENV.GEMINI_MODEL ? [ENV.GEMINI_MODEL, ...base] : base
+  const models = ENV.GEMINI_MODEL ? [ENV.GEMINI_MODEL, ...MODELS] : MODELS
 
   let status = 0
   try {
-    for (const model of models.slice(0, 2)) {
+    for (const [attempt, model] of models.slice(0, 2).entries()) {
       // null = too slow or network error
       const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
         body: payload,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(TIMEOUTS_MS[attempt]!),
       }).catch(() => null)
       if (!r) {
         status = 504
