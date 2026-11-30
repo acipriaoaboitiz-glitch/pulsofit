@@ -4,6 +4,9 @@ import { ArrowUp, AudioLines, Camera, Check, ChevronDown, Keyboard, Loader2, Mic
 import { Orb } from '../components/Orb'
 import { Sheet } from '../components/Sheet'
 import { MealPicker } from './ProductSheet'
+import { ChatActivities } from './ChatActivities'
+import type { PendingActivity } from './ChatActivities'
+import { cardioById } from '../lib/calc'
 import { useStore } from '../lib/store'
 import { useUI } from '../lib/ui'
 import { compressImage } from '../lib/ai'
@@ -31,9 +34,9 @@ interface Attempt {
 }
 
 /** The conversation survives closing the sheet (to scan a code, for example) while the app stays open. */
-const memory: { messages: Message[]; draft: DraftItem[]; since: number; meal: Meal | null; busy: boolean; sync?: () => void } = { messages: [], draft: [], since: 0, meal: null, busy: false }
+const memory: { messages: Message[]; draft: DraftItem[]; activities: PendingActivity[]; since: number; meal: Meal | null; busy: boolean; sync?: () => void } = { messages: [], draft: [], activities: [], since: 0, meal: null, busy: false }
 
-const EXAMPLES = ['200 g de arroz, pechuga y un yogur Hacendado', 'Café con leche y dos tostadas con aceite', '¿Qué ceno para llegar a mi proteína?']
+const EXAMPLES = ['200 g de arroz, pechuga y un yogur Hacendado', 'He jugado a fútbol hora y media', '¿Qué ceno para llegar a mi proteína?']
 
 const LOG_SOURCE: Record<Source, FoodLog['source']> = { label: 'custom', user: 'custom', mine: 'custom', table: 'custom', off: 'search', ai: 'ai' }
 
@@ -292,6 +295,7 @@ function ChatBody({ meal: initialMeal, date, record }: { meal: Meal; date: strin
   const { state, targets, totals, addFood, saveFood } = useStore()
   const [messages, setMessages] = useState<Message[]>(memory.messages)
   const [draft, setDraft] = useState<DraftItem[]>(memory.draft)
+  const [activities, setActivities] = useState<PendingActivity[]>(memory.activities)
   const [meal, setMeal] = useState<Meal>(memory.meal ?? initialMeal)
   const [text, setText] = useState('')
   const [photo, setPhoto] = useState<string | null>(null)
@@ -316,6 +320,7 @@ function ChatBody({ meal: initialMeal, date, record }: { meal: Meal; date: strin
     memory.sync = () => {
       setMessages(memory.messages)
       setDraft(memory.draft)
+      setActivities(memory.activities)
       setBusy(memory.busy)
       if (memory.meal) setMeal(memory.meal)
     }
@@ -330,12 +335,13 @@ function ChatBody({ meal: initialMeal, date, record }: { meal: Meal; date: strin
   useEffect(() => {
     memory.messages = messages
     memory.draft = draft
-  }, [messages, draft])
+    memory.activities = activities
+  }, [messages, draft, activities])
 
   useEffect(() => {
     if (!messages.length && !error) return
     // a new answer with a list is read from its beginning; everything else sticks to the bottom
-    if (!busy && !error && draft.length && messages.at(-1)?.role === 'ai') answerRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
+    if (!busy && !error && (draft.length || activities.length) && messages.at(-1)?.role === 'ai') answerRef.current?.scrollIntoView({ block: 'start', behavior: 'smooth' })
     else endRef.current?.scrollIntoView({ block: 'end', behavior: 'smooth' })
   }, [messages.length, busy, error])
 
@@ -363,13 +369,17 @@ function ChatBody({ meal: initialMeal, date, record }: { meal: Meal; date: strin
     setError('')
     setRetry(null)
     const t = totals(date)
+    const sport = state.cardio.filter((c) => c.date === date).map((c) => `${cardioById(c.cardio).name} ${c.minutes} min`)
     const context = targets
-      ? `consumido ${Math.round(t.consumed)} de ${targets.kcal + t.burned} kcal; proteína ${Math.round(t.protein)} de ${targets.protein} g; hidratos ${Math.round(t.carbs)} de ${targets.carbs} g; grasa ${Math.round(t.fat)} de ${targets.fat} g`
+      ? `consumido ${Math.round(t.consumed)} de ${targets.kcal + t.burned} kcal; proteína ${Math.round(t.protein)} de ${targets.protein} g; hidratos ${Math.round(t.carbs)} de ${targets.carbs} g; grasa ${Math.round(t.fat)} de ${targets.fat} g; ` +
+        `quemadas con actividad ${Math.round(t.burned)} kcal; deporte ya apuntado: ${sport.join(', ') || 'ninguno'}`
       : ''
     try {
       const history = list.slice(memory.since).map((m) => ({ role: m.role, text: [m.text, m.heard].filter(Boolean).join(' ') || '(mensaje de voz)' }))
-      const answer = await sendChat({ messages: history, draft: memory.draft, context, image, audio: audio?.url })
+      const pending = memory.activities.map(({ cardio, minutes, yesterday }) => ({ cardio, minutes, yesterday }))
+      const answer = await sendChat({ messages: history, draft: memory.draft, activities: pending, context, image, audio: audio?.url })
       memory.draft = mergeDraft(memory.draft, answer.items, !!image)
+      memory.activities = answer.activities.map((a, i) => ({ ...a, key: `${a.cardio}-${i}` }))
       // the transcript stays in the bubble: it is what later messages are understood with
       const said = list.map((m, i) => (i === list.length - 1 && audio ? { ...m, heard: answer.heard } : m))
       memory.messages = [...said, { role: 'ai', text: answer.reply || 'Hecho.' }]
@@ -511,11 +521,19 @@ function ChatBody({ meal: initialMeal, date, record }: { meal: Meal; date: strin
     setDraft([])
   }
 
+  const savedActivities = (text: string) => {
+    const list = [...messages, { role: 'ai' as const, text }]
+    memory.since = list.length // told and saved: sending it again could log it twice
+    setMessages(list)
+    setActivities([])
+  }
+
   const reset = () => {
     memory.since = 0
     memory.meal = null
     setMessages([])
     setDraft([])
+    setActivities([])
     setError('')
     setRetry(null)
     setText('')
@@ -556,8 +574,8 @@ function ChatBody({ meal: initialMeal, date, record }: { meal: Meal; date: strin
             <motion.div animate={{ scale: [1, 1.06, 1] }} transition={{ repeat: Infinity, duration: 3.2, ease: 'easeInOut' }}>
               <Orb size={76} />
             </motion.div>
-            <h3 className="mt-4 text-[24px] font-extrabold leading-tight tracking-tight">¿Qué has comido?</h3>
-            <p className="mt-1.5 max-w-[300px] text-[13px] leading-snug text-white/55">Dímelo como quieras. Con la marca busco su etiqueta.</p>
+            <h3 className="mt-4 text-[24px] font-extrabold leading-tight tracking-tight">¿Qué has comido o hecho?</h3>
+            <p className="mt-1.5 max-w-[300px] text-[13px] leading-snug text-white/55">Comida o deporte, dímelo como quieras. Con la marca busco su etiqueta.</p>
             <div className="mt-5 grid w-full grid-cols-3 gap-2">
               {[
                 { l: 'Escribir', icon: Keyboard, c: '#10B981', go: () => textRef.current?.focus() },
@@ -598,6 +616,8 @@ function ChatBody({ meal: initialMeal, date, record }: { meal: Meal; date: strin
             )}
           </div>
         )}
+
+        {activities.length > 0 && <ChatActivities list={activities} date={date} busy={busy} onChange={setActivities} onSave={savedActivities} />}
 
         {draft.length > 0 && (
           <div className="space-y-2.5">
@@ -736,7 +756,7 @@ export function ChatSheet() {
   const { sheet, close } = useUI()
   const open = sheet?.name === 'chat'
   return (
-    <Sheet open={open} onClose={close} title="Chat de nutrición" full>
+    <Sheet open={open} onClose={close} title="Chat con la IA" full>
       {open && sheet && <ChatBody meal={sheet.meal} date={sheet.date} record={sheet.record} />}
     </Sheet>
   )

@@ -22,8 +22,8 @@ export function ChatLauncher({ date, className }: { date: string; className?: st
         <button className="flex min-w-0 flex-1 items-center gap-3 text-left active:scale-[0.99]" onClick={() => open(false)}>
           <Orb size={44} />
           <span className="min-w-0">
-            <span className="block text-[15.5px] font-extrabold leading-tight">¿Qué has comido?</span>
-            <span className="mt-0.5 block text-[12px] leading-snug text-white/55">Escríbelo, dilo o haz una foto</span>
+            <span className="block text-[15.5px] font-extrabold leading-tight">¿Qué has comido o hecho?</span>
+            <span className="mt-0.5 block text-[12px] leading-snug text-white/55">Comida o deporte: escríbelo o dilo</span>
           </span>
         </button>
         <button aria-label="Contarlo hablando" className="grid h-12 w-12 shrink-0 place-items-center rounded-full text-white active:scale-90" style={{ background: 'linear-gradient(135deg, #8B5CF6, #7C3AED)', boxShadow: '0 8px 22px -8px rgba(139,92,246,0.9)' }} onClick={() => open(true)}>

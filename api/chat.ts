@@ -1,7 +1,8 @@
 /**
  * POST /api/chat — nutrition chat.
- * Body: { messages: [{ role: 'user' | 'ai', text }], draft?: Item[], context?: string, image?: <base64>, mimeType?, audio?: <base64 WAV> }
- * Answer: { reply, heard (transcript of the audio), meal, items: [{ name, brand, query, grams, kcal100, protein100, carbs100, fat100, exact }] }
+ * Body: { messages: [{ role: 'user' | 'ai', text }], draft?: Item[], activities?: Activity[], context?: string, image?: <base64>, mimeType?, audio?: <base64 WAV> }
+ * Answer: { reply, heard (transcript of the audio), meal, items: [{ name, brand, query, grams, kcal100, protein100, carbs100, fat100, exact }],
+ *           activities: [{ cardio, minutes, yesterday }] }
  * Header (optional): Authorization: Bearer <supabase access token>
  *
  * - `items` is always the WHOLE meal being logged, so corrections replace the previous list.
@@ -65,10 +66,30 @@ function normaliseItem(raw: unknown) {
 
 const normaliseItems = (list: unknown) => (Array.isArray(list) ? list : []).slice(0, 20).flatMap((i) => normaliseItem(i) ?? [])
 
+/** same ids as the app's activity list; the inclined treadmill has its own screen */
+const CARDIO = ['walk', 'run', 'bike', 'elliptical', 'swim', 'sport']
+
+/** The app works out the calories from these, so the model never has to. */
+const normaliseActivities = (list: unknown) =>
+  (Array.isArray(list) ? list : []).slice(0, 6).flatMap((raw) => {
+    const r = (raw ?? {}) as Record<string, unknown>
+    const minutes = Math.round(num(r.minutes, 600))
+    return CARDIO.includes(String(r.cardio)) && minutes > 0 ? [{ cardio: String(r.cardio), minutes, yesterday: r.yesterday === true }] : []
+  })
+
 const PROMPT =
-  'Eres el asistente de nutrición de una app española. Hablas en español de España, cercano y muy breve.\n' +
-  'Tu trabajo: apuntar lo que el usuario ha comido y resolver sus dudas de nutrición.\n\n' +
-  'Reglas de "items":\n' +
+  'Eres el asistente de nutrición y deporte de una app española. Hablas en español de España, cercano y muy breve.\n' +
+  'Tu trabajo: apuntar lo que el usuario ha comido, apuntar el deporte que ha hecho y resolver sus dudas.\n\n' +
+  'Reglas de "activities":\n' +
+  '- Es la lista del deporte PENDIENTE de guardar: parte de ACTIVIDAD PENDIENTE, añade lo nuevo, aplica las correcciones y quita lo que pida.\n' +
+  '- Añade solo deporte que el usuario cuente ahora como ya hecho (también si lo completa al contestar a tu pregunta). Lo que no ha hecho («hoy no he ido al gimnasio») o piensa hacer no se apunta.\n' +
+  '- "cardio": "walk" (caminar, senderismo y actividades suaves como yoga), "run" (correr), "bike" (bici), "elliptical" (elíptica), "swim" (nadar), ' +
+  '"sport" (fútbol, pádel, tenis, baloncesto y cualquier otro deporte o esfuerzo intenso).\n' +
+  '- "minutes": duración en minutos («hora y media» son 90). Si no dice cuánto tiempo, no lo añadas y pregúntaselo.\n' +
+  '- "yesterday": true solo si dice que fue ayer.\n' +
+  '- La cinta inclinada se apunta con el botón «Cinta» y las pesas en el apartado «Gimnasio»: no las añadas, explícaselo en "reply".\n' +
+  '- No calcules las calorías de lo que está pendiente: las calcula la app.\n\n' +
+  'Reglas de "items" (solo comida y bebida; contar un deporte no cambia esta lista):\n' +
   '- Es SIEMPRE la lista completa de la comida que se está apuntando: parte de la LISTA ACTUAL, añade lo nuevo, aplica las correcciones y quita lo que pida.\n' +
   '- Conserva exactamente el mismo "name" y "brand" de la lista actual salvo que el usuario cambie ese alimento.\n' +
   '- La LISTA ACTUAL manda sobre la conversación: no vuelvas a añadir algo que ya no está en ella salvo que lo pida ahora.\n' +
@@ -84,9 +105,10 @@ const PROMPT =
   'Si falta un dato que cambia mucho el resultado (tamaño, marca, cómo está cocinado), haz UNA sola pregunta. ' +
   'Si solo pregunta una duda (por ejemplo qué cenar o cuánta proteína le falta), respóndela con el RESUMEN DE HOY y deja la lista como estaba. ' +
   'No des consejos médicos.\n' +
+  'Nunca digas que algo ya está guardado: el usuario tiene que revisarlo y pulsar el botón.\n' +
   '"meal": "desayuno", "comida", "cena" o "snack" si lo dice; si no, "".\n' +
   'Si el último mensaje trae un audio, es el usuario hablando: trátalo como su mensaje y escribe en "heard" la transcripción literal en español. ' +
-  'Si el audio no se entiende o no habla de comida ni de nutrición, no inventes nada: deja la lista como estaba y dilo en "reply". Sin audio, "heard" es "".'
+  'Si el audio no se entiende o no habla de comida, nutrición ni deporte, no inventes nada: deja las listas como estaban y dilo en "reply". Sin audio, "heard" es "".'
 
 const SCHEMA = {
   type: 'OBJECT',
@@ -112,8 +134,16 @@ const SCHEMA = {
         required: ['name', 'brand', 'query', 'grams', 'kcal100', 'protein100', 'carbs100', 'fat100', 'exact'],
       },
     },
+    activities: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: { cardio: { type: 'STRING' }, minutes: { type: 'NUMBER' }, yesterday: { type: 'BOOLEAN' } },
+        required: ['cardio', 'minutes', 'yesterday'],
+      },
+    },
   },
-  required: ['heard', 'reply', 'meal', 'items'],
+  required: ['heard', 'reply', 'meal', 'items', 'activities'],
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -122,7 +152,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método no permitido' })
   }
 
-  const body = (req.body ?? {}) as { messages?: { role?: string; text?: string }[]; draft?: unknown; context?: string; image?: string; mimeType?: string; audio?: string }
+  const body = (req.body ?? {}) as { messages?: { role?: string; text?: string }[]; draft?: unknown; activities?: unknown; context?: string; image?: string; mimeType?: string; audio?: string }
   const image = typeof body.image === 'string' ? body.image : ''
   if (image.length > 4_000_000) return res.status(413).json({ error: 'Imagen demasiado grande' })
   const audio = typeof body.audio === 'string' ? body.audio : ''
@@ -160,7 +190,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const contents = messages.map((m) => ({ role: m.role, parts: [{ text: m.text }] as object[] }))
   if (image) contents.at(-1)!.parts.unshift({ inlineData: { mimeType, data: image } })
   if (audio) contents.at(-1)!.parts.unshift({ inlineData: { mimeType: 'audio/wav', data: audio } })
-  const system = `${PROMPT}\n\nLISTA ACTUAL: ${JSON.stringify(normaliseItems(body.draft))}\nRESUMEN DE HOY: ${str(body.context, 400) || 'sin datos'}`
+  const system = `${PROMPT}\n\nLISTA ACTUAL: ${JSON.stringify(normaliseItems(body.draft))}\nACTIVIDAD PENDIENTE: ${JSON.stringify(normaliseActivities(body.activities))}\nRESUMEN DE HOY: ${str(body.context, 400) || 'sin datos'}`
   const payload = JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
     contents,
@@ -190,11 +220,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const json = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
       const out = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
       if (!out) return res.status(502).json({ error: 'Respuesta vacía de la IA' })
-      const parsed = JSON.parse(out) as { heard?: string; reply?: string; meal?: string; items?: unknown }
+      const parsed = JSON.parse(out) as { heard?: string; reply?: string; meal?: string; items?: unknown; activities?: unknown }
       const items = normaliseItems(parsed.items)
       // "label" is only believable when a photo came with this message
       if (!image) for (const it of items) if (it.exact === 'label' && !normaliseItems(body.draft).some((d) => d.exact === 'label' && d.name === it.name)) it.exact = ''
-      return res.status(200).json({ heard: audio ? str(parsed.heard, 800) : '', reply: str(parsed.reply, 600), meal: MEALS.includes(String(parsed.meal)) ? parsed.meal : '', items })
+      return res.status(200).json({ heard: audio ? str(parsed.heard, 800) : '', reply: str(parsed.reply, 600), meal: MEALS.includes(String(parsed.meal)) ? parsed.meal : '', items, activities: normaliseActivities(parsed.activities) })
     }
     const why = status === 504 ? 'La IA tarda demasiado. Inténtalo de nuevo.' : status === 400 || status === 403 ? 'La clave de la IA no es válida.' : status === 429 ? 'La IA está saturada o sin cuota. Prueba en un rato.' : `La IA respondió con un error (${status}).`
     return res.status(502).json({ error: why })

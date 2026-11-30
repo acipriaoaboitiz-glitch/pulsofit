@@ -10,7 +10,7 @@ import { getStepInfo, readSteps, requestStepPermission } from '../services/stepC
 import type { StepInfo } from '../services/stepCounter'
 import { addDays, cn, fmt, haptic, todayKey } from '../lib/utils'
 
-const ICONS: Record<CardioKind, ComponentType<{ size?: number }>> = {
+export const CARDIO_ICONS: Record<CardioKind, ComponentType<{ size?: number }>> = {
   walk: Footprints,
   run: Wind,
   bike: Bike,
@@ -151,7 +151,7 @@ export function ActivityPanel({ compact = false, onDone }: { compact?: boolean; 
         <p className="label mb-3">Cardio y deporte</p>
         <div className="grid grid-cols-3 gap-2">
           {CARDIO.map((c) => {
-            const Icon = ICONS[c.id]
+            const Icon = CARDIO_ICONS[c.id]
             const on = kind === c.id
             return (
               <button
@@ -239,7 +239,7 @@ export function ActivityPanel({ compact = false, onDone }: { compact?: boolean; 
               <p className="label mb-2">Cardio de hoy</p>
               <ul className="divide-y divide-line">
                 {todaysCardio.map((c) => {
-                  const Icon = ICONS[c.cardio]
+                  const Icon = CARDIO_ICONS[c.cardio]
                   return (
                     <li key={c.id} className="flex items-center gap-3 py-2.5">
                       <div className="grid h-9 w-9 place-items-center rounded-xl bg-fire/12 text-fire">

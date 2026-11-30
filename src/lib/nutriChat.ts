@@ -8,7 +8,14 @@ import { matchScore, normalize, searchGeneric, searchLibrary, searchStaples } fr
 import { savedToProduct, searchFoods } from './off'
 import { detectStore } from './supermarket'
 import { AiLimitError, AiUnavailableError } from './ai'
-import type { FoodProduct, Per100, SavedFood } from './types'
+import type { CardioKind, FoodProduct, Per100, SavedFood } from './types'
+
+/** Sport told in the chat and not saved yet. The calories are worked out by the app, not by the AI. */
+export interface ChatActivity {
+  cardio: CardioKind
+  minutes: number
+  yesterday: boolean
+}
 
 export interface ChatAiItem {
   name: string
@@ -28,6 +35,7 @@ export interface ChatAnswer {
   heard: string
   meal: '' | 'desayuno' | 'comida' | 'cena' | 'snack'
   items: ChatAiItem[]
+  activities: ChatActivity[]
 }
 
 export type Source = 'label' | 'user' | 'mine' | 'off' | 'table' | 'ai'
@@ -73,6 +81,7 @@ export const itemKey = (name: string, brand: string) => `${normalize(name)}|${no
 export async function sendChat(input: {
   messages: { role: 'user' | 'ai'; text: string }[]
   draft: DraftItem[]
+  activities: ChatActivity[]
   context: string
   image?: string
   /** WAV data URL */
@@ -103,7 +112,7 @@ export async function sendChat(input: {
     res = await fetch('/api/chat', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ messages: input.messages, draft, context: input.context, image: base64, mimeType: meta ? /data:(.*?);/.exec(meta)?.[1] : undefined, audio: input.audio?.split(',')[1] }),
+      body: JSON.stringify({ messages: input.messages, draft, activities: input.activities, context: input.context,image: base64, mimeType: meta ? /data:(.*?);/.exec(meta)?.[1] : undefined, audio: input.audio?.split(',')[1] }),
     })
   } catch {
     throw new Error('Sin conexión. Revisa internet e inténtalo de nuevo.')
@@ -117,7 +126,7 @@ export async function sendChat(input: {
     throw new Error(j.error ?? 'No he podido responder. Inténtalo de nuevo.')
   }
   const data = (await res.json()) as Partial<ChatAnswer>
-  return { reply: data.reply ?? '', heard: data.heard ?? '', meal: data.meal ?? '', items: Array.isArray(data.items) ? data.items : [] }
+  return { reply: data.reply ?? '', heard: data.heard ?? '', meal: data.meal ?? '', items: Array.isArray(data.items) ? data.items : [], activities: Array.isArray(data.activities) ? data.activities : [] }
 }
 
 // ------------------------------------------------------------------ from the AI's list to the draft
