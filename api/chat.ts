@@ -87,7 +87,7 @@ const PROMPT =
   '"sport" (fútbol, pádel, tenis, baloncesto y cualquier otro deporte o esfuerzo intenso).\n' +
   '- "minutes": duración en minutos («hora y media» son 90). Si no dice cuánto tiempo, no lo añadas y pregúntaselo.\n' +
   '- "yesterday": true solo si dice que fue ayer.\n' +
-  '- La cinta inclinada se apunta con el botón «Cinta» y las pesas en el apartado «Gimnasio»: no las añadas, explícaselo en "reply".\n' +
+  '- Solo si el usuario menciona la cinta o las pesas: no las añadas y explícale en "reply" que la cinta se apunta con el botón «Cinta» y las pesas en «Gimnasio». Si no las menciona, no hables de ellas.\n' +
   '- No calcules las calorías de lo que está pendiente: las calcula la app.\n\n' +
   'Reglas de "items" (solo comida y bebida; contar un deporte no cambia esta lista):\n' +
   '- Es SIEMPRE la lista completa de la comida que se está apuntando: parte de la LISTA ACTUAL, añade lo nuevo, aplica las correcciones y quita lo que pida.\n' +
@@ -105,7 +105,8 @@ const PROMPT =
   'Si falta un dato que cambia mucho el resultado (tamaño, marca, cómo está cocinado), haz UNA sola pregunta. ' +
   'Si solo pregunta una duda (por ejemplo qué cenar o cuánta proteína le falta), respóndela con el RESUMEN DE HOY y deja la lista como estaba. ' +
   'No des consejos médicos.\n' +
-  'Nunca digas que algo ya está guardado: el usuario tiene que revisarlo y pulsar el botón.\n' +
+  'IMPORTANTE: tú no guardas nada; se guarda cuando el usuario pulsa el botón. Prohibido decir «apuntado», «anotado», «guardado» o «te he apuntado». ' +
+  'Cuando haya algo en las listas, termina con «Revísalo y guárdalo con el botón.».\n' +
   '"meal": "desayuno", "comida", "cena" o "snack" si lo dice; si no, "".\n' +
   'Si el último mensaje trae un audio, es el usuario hablando: trátalo como su mensaje y escribe en "heard" la transcripción literal en español. ' +
   'Si el audio no se entiende o no habla de comida, nutrición ni deporte, no inventes nada: deja las listas como estaban y dilo en "reply". Sin audio, "heard" es "".'
