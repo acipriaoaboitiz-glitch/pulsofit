@@ -1,8 +1,11 @@
 /**
  * POST /api/chat — nutrition chat.
- * Body: { messages: [{ role: 'user' | 'ai', text }], draft?: Item[], activities?: Activity[], context?: string, image?: <base64>, mimeType?, audio?: <base64 WAV> }
+ * Body: { messages: [{ role: 'user' | 'ai', text }], draft?: Item[], activities?: Activity[], exercises?: Exercise[],
+ *         catalog?: [{ id, name }] (gym exercises the app knows), plan?: string (the user's routines), context?: string,
+ *         image?: <base64>, mimeType?, audio?: <base64 WAV> }
  * Answer: { reply, heard (transcript of the audio), meal, items: [{ name, brand, query, grams, kcal100, protein100, carbs100, fat100, exact }],
- *           activities: [{ cardio, minutes, yesterday }] }
+ *           activities: [{ cardio, minutes, yesterday, speedKmh?, inclinePct? }],
+ *           exercises: [{ exerciseId, name, muscle, sets: [{ kg, reps }], yesterday }] }
  * Header (optional): Authorization: Bearer <supabase access token>
  *
  * - `items` is always the WHOLE meal being logged, so corrections replace the previous list.
@@ -66,30 +69,72 @@ function normaliseItem(raw: unknown) {
 
 const normaliseItems = (list: unknown) => (Array.isArray(list) ? list : []).slice(0, 20).flatMap((i) => normaliseItem(i) ?? [])
 
-/** same ids as the app's activity list; the inclined treadmill has its own screen */
-const CARDIO = ['walk', 'run', 'bike', 'elliptical', 'swim', 'sport']
+/** same ids as the app's activity list */
+const CARDIO = ['walk', 'run', 'bike', 'elliptical', 'swim', 'sport', 'treadmill']
+const MUSCLES = ['Pecho', 'Espalda', 'Hombros', 'Bíceps', 'Tríceps', 'Cuádriceps', 'Isquios', 'Glúteos', 'Gemelos', 'Core']
+
+/** a number the user said, or undefined (so the app can use its remembered value) */
+const said = (v: unknown, min: number, max: number) => (typeof v === 'number' && v >= min && v <= max ? Math.round(v * 10) / 10 : undefined)
 
 /** The app works out the calories from these, so the model never has to. */
 const normaliseActivities = (list: unknown) =>
   (Array.isArray(list) ? list : []).slice(0, 6).flatMap((raw) => {
     const r = (raw ?? {}) as Record<string, unknown>
     const minutes = Math.round(num(r.minutes, 600))
-    return CARDIO.includes(String(r.cardio)) && minutes > 0 ? [{ cardio: String(r.cardio), minutes, yesterday: r.yesterday === true }] : []
+    if (!CARDIO.includes(String(r.cardio)) || minutes <= 0) return []
+    const belt = r.cardio === 'treadmill' ? { speedKmh: said(r.speedKmh, 0.5, 20), inclinePct: said(r.inclinePct, 1, 30) } : {}
+    return [{ cardio: String(r.cardio), minutes, yesterday: r.yesterday === true, ...belt }]
+  })
+
+/** the gym exercises the app knows, so the model can pick the right one */
+const normaliseCatalog = (list: unknown) =>
+  (Array.isArray(list) ? list : []).slice(0, 300).flatMap((raw) => {
+    const r = (raw ?? {}) as Record<string, unknown>
+    const id = str(r.id, 60)
+    const name = str(r.name, 80)
+    return id && name ? [{ id, name }] : []
+  })
+
+const normaliseExercises = (list: unknown, known: Set<string>) =>
+  (Array.isArray(list) ? list : []).slice(0, 20).flatMap((raw) => {
+    const r = (raw ?? {}) as Record<string, unknown>
+    const exerciseId = known.has(str(r.exerciseId, 60)) ? str(r.exerciseId, 60) : ''
+    const name = str(r.name, 60)
+    const sets = (Array.isArray(r.sets) ? r.sets : []).slice(0, 20).flatMap((s) => {
+      const set = (s ?? {}) as Record<string, unknown>
+      const reps = Math.round(num(set.reps, 200))
+      const kg = Number(set.kg)
+      return reps > 0 ? [{ kg: Number.isFinite(kg) ? Math.min(1000, Math.max(0, Math.round(kg * 100) / 100)) : 0, reps }] : []
+    })
+    if (!name || !sets.length) return []
+    return [{ exerciseId, name, muscle: MUSCLES.includes(String(r.muscle)) ? String(r.muscle) : 'Core', sets, yesterday: r.yesterday === true }]
   })
 
 const PROMPT =
-  'Eres el asistente de nutrición y deporte de una app española. Hablas en español de España, cercano y muy breve.\n' +
-  'Tu trabajo: apuntar lo que el usuario ha comido, apuntar el deporte que ha hecho y resolver sus dudas.\n\n' +
-  'Reglas de "activities":\n' +
+  'Eres el asistente de nutrición, gimnasio y deporte de una app española. Hablas en español de España, cercano y muy breve.\n' +
+  'Tu trabajo: apuntar lo que el usuario ha comido, los ejercicios de gimnasio y el deporte que ha hecho, y resolver sus dudas.\n' +
+  'Las tres listas pendientes mandan sobre la conversación: no vuelvas a añadir algo que ya no está en ellas salvo que lo pida ahora.\n\n' +
+  'Reglas de "exercises" (ejercicios de pesas o de gimnasio):\n' +
+  '- Es la lista PENDIENTE de guardar: parte de EJERCICIOS PENDIENTES, añade lo nuevo, aplica las correcciones («el press eran 70 kilos») y quita lo que pida.\n' +
+  '- Añade solo lo que cuente como ya hecho; lo que piensa hacer o no ha hecho no se apunta.\n' +
+  '- "exerciseId": el id del CATÁLOGO que corresponde, aunque lo diga abreviado («laterales», «jalón»). Si ninguno corresponde de verdad, "".\n' +
+  '- "name": el nombre del ejercicio. "muscle": uno de ' + MUSCLES.join(', ') + '.\n' +
+  '- "sets": un elemento por cada serie («3x10 con 60» son tres series de kg 60 y reps 10). "kg" 0 si no dice el peso o es sin peso. ' +
+  'Si no dice series o repeticiones, pon 3 series de 10 y dilo en "reply".\n' +
+  '- Si dice que ha hecho la rutina de un día (o «la de hoy»), añade los ejercicios de MIS RUTINAS de ese día, con sus series, 12 repeticiones y kg 0, sin los marcados como extra.\n' +
+  '- Si un ejercicio con pesas o máquina queda sin peso, déjalo en la lista y pregunta los kilos en "reply" una sola vez.\n' +
+  '- Si solo dice que ha ido al gimnasio, sin decir qué hizo, no añadas nada y pregúntale qué ejercicios fueron.\n' +
+  '- "yesterday": true solo si dice que fue ayer.\n\n' +
+  'Reglas de "activities" (cardio y deporte, nunca ejercicios de pesas):\n' +
   '- Es la lista del deporte PENDIENTE de guardar: parte de ACTIVIDAD PENDIENTE, añade lo nuevo, aplica las correcciones y quita lo que pida.\n' +
   '- Añade solo deporte que el usuario cuente ahora como ya hecho (también si lo completa al contestar a tu pregunta). Lo que no ha hecho («hoy no he ido al gimnasio») o piensa hacer no se apunta.\n' +
   '- "cardio": "walk" (caminar, senderismo y actividades suaves como yoga), "run" (correr), "bike" (bici), "elliptical" (elíptica), "swim" (nadar), ' +
-  '"sport" (fútbol, pádel, tenis, baloncesto y cualquier otro deporte o esfuerzo intenso).\n' +
+  '"sport" (fútbol, pádel, tenis, baloncesto y cualquier otro deporte o esfuerzo intenso), "treadmill" (cinta de correr o inclinada).\n' +
+  '- Solo para "treadmill": "speedKmh" e "inclinePct" únicamente si los dice.\n' +
   '- "minutes": duración en minutos («hora y media» son 90). Si no dice cuánto tiempo, no lo añadas y pregúntaselo.\n' +
   '- "yesterday": true solo si dice que fue ayer.\n' +
-  '- Solo si el usuario menciona la cinta o las pesas: no las añadas y explícale en "reply" que la cinta se apunta con el botón «Cinta» y las pesas en «Gimnasio». Si no las menciona, no hables de ellas.\n' +
-  '- No calcules las calorías de lo que está pendiente: las calcula la app.\n\n' +
-  'Reglas de "items" (solo comida y bebida; contar un deporte no cambia esta lista):\n' +
+  '- No calcules las calorías de lo que está pendiente (ni ejercicios ni deporte): las calcula la app.\n\n' +
+  'Reglas de "items" (solo comida y bebida; contar ejercicio o deporte no cambia esta lista):\n' +
   '- Es SIEMPRE la lista completa de la comida que se está apuntando: parte de la LISTA ACTUAL, añade lo nuevo, aplica las correcciones y quita lo que pida.\n' +
   '- Conserva exactamente el mismo "name" y "brand" de la lista actual salvo que el usuario cambie ese alimento.\n' +
   '- La LISTA ACTUAL manda sobre la conversación: no vuelvas a añadir algo que ya no está en ella salvo que lo pida ahora.\n' +
@@ -109,7 +154,7 @@ const PROMPT =
   'Cuando haya algo en las listas, termina con «Revísalo y guárdalo con el botón.».\n' +
   '"meal": "desayuno", "comida", "cena" o "snack" si lo dice; si no, "".\n' +
   'Si el último mensaje trae un audio, es el usuario hablando: trátalo como su mensaje y escribe en "heard" la transcripción literal en español. ' +
-  'Si el audio no se entiende o no habla de comida, nutrición ni deporte, no inventes nada: deja las listas como estaban y dilo en "reply". Sin audio, "heard" es "".'
+  'Si el audio no se entiende o no habla de comida, nutrición, gimnasio ni deporte, no inventes nada: deja las listas como estaban y dilo en "reply". Sin audio, "heard" es "".'
 
 const SCHEMA = {
   type: 'OBJECT',
@@ -139,12 +184,26 @@ const SCHEMA = {
       type: 'ARRAY',
       items: {
         type: 'OBJECT',
-        properties: { cardio: { type: 'STRING' }, minutes: { type: 'NUMBER' }, yesterday: { type: 'BOOLEAN' } },
+        properties: { cardio: { type: 'STRING' }, minutes: { type: 'NUMBER' }, yesterday: { type: 'BOOLEAN' }, speedKmh: { type: 'NUMBER' }, inclinePct: { type: 'NUMBER' } },
         required: ['cardio', 'minutes', 'yesterday'],
       },
     },
+    exercises: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          exerciseId: { type: 'STRING' },
+          name: { type: 'STRING' },
+          muscle: { type: 'STRING' },
+          sets: { type: 'ARRAY', items: { type: 'OBJECT', properties: { kg: { type: 'NUMBER' }, reps: { type: 'NUMBER' } }, required: ['kg', 'reps'] } },
+          yesterday: { type: 'BOOLEAN' },
+        },
+        required: ['exerciseId', 'name', 'muscle', 'sets', 'yesterday'],
+      },
+    },
   },
-  required: ['heard', 'reply', 'meal', 'items', 'activities'],
+  required: ['heard', 'reply', 'meal', 'items', 'activities', 'exercises'],
 }
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
@@ -153,7 +212,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Método no permitido' })
   }
 
-  const body = (req.body ?? {}) as { messages?: { role?: string; text?: string }[]; draft?: unknown; activities?: unknown; context?: string; image?: string; mimeType?: string; audio?: string }
+  const body = (req.body ?? {}) as { messages?: { role?: string; text?: string }[]; draft?: unknown; activities?: unknown; exercises?: unknown; catalog?: unknown; plan?: string; context?: string; image?: string; mimeType?: string; audio?: string }
   const image = typeof body.image === 'string' ? body.image : ''
   if (image.length > 4_000_000) return res.status(413).json({ error: 'Imagen demasiado grande' })
   const audio = typeof body.audio === 'string' ? body.audio : ''
@@ -191,7 +250,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const contents = messages.map((m) => ({ role: m.role, parts: [{ text: m.text }] as object[] }))
   if (image) contents.at(-1)!.parts.unshift({ inlineData: { mimeType, data: image } })
   if (audio) contents.at(-1)!.parts.unshift({ inlineData: { mimeType: 'audio/wav', data: audio } })
-  const system = `${PROMPT}\n\nLISTA ACTUAL: ${JSON.stringify(normaliseItems(body.draft))}\nACTIVIDAD PENDIENTE: ${JSON.stringify(normaliseActivities(body.activities))}\nRESUMEN DE HOY: ${str(body.context, 400) || 'sin datos'}`
+  const catalog = normaliseCatalog(body.catalog)
+  const known = new Set(catalog.map((e) => e.id))
+  const system =
+    `${PROMPT}\n\nCATÁLOGO (id=nombre): ${catalog.map((e) => `${e.id}=${e.name}`).join('; ') || 'vacío'}\nMIS RUTINAS: ${str(body.plan, 2000) || 'ninguna'}` +
+    `\nLISTA ACTUAL: ${JSON.stringify(normaliseItems(body.draft))}\nACTIVIDAD PENDIENTE: ${JSON.stringify(normaliseActivities(body.activities))}` +
+    `\nEJERCICIOS PENDIENTES: ${JSON.stringify(normaliseExercises(body.exercises, known))}\nRESUMEN DE HOY: ${str(body.context, 800) || 'sin datos'}`
   const payload = JSON.stringify({
     systemInstruction: { parts: [{ text: system }] },
     contents,
@@ -221,11 +285,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       const json = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[] }
       const out = json.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? ''
       if (!out) return res.status(502).json({ error: 'Respuesta vacía de la IA' })
-      const parsed = JSON.parse(out) as { heard?: string; reply?: string; meal?: string; items?: unknown; activities?: unknown }
+      const parsed = JSON.parse(out) as { heard?: string; reply?: string; meal?: string; items?: unknown; activities?: unknown; exercises?: unknown }
       const items = normaliseItems(parsed.items)
       // "label" is only believable when a photo came with this message
       if (!image) for (const it of items) if (it.exact === 'label' && !normaliseItems(body.draft).some((d) => d.exact === 'label' && d.name === it.name)) it.exact = ''
-      return res.status(200).json({ heard: audio ? str(parsed.heard, 800) : '', reply: str(parsed.reply, 600), meal: MEALS.includes(String(parsed.meal)) ? parsed.meal : '', items, activities: normaliseActivities(parsed.activities) })
+      const activities = normaliseActivities(parsed.activities)
+      const exercises = normaliseExercises(parsed.exercises, known)
+      let reply = str(parsed.reply, 600)
+      // the model sometimes asks to save when there is nothing to save
+      if (!items.length && !activities.length && !exercises.length) reply = reply.replace(/\s*Revísalo y guárdalo con el botón\.?/gi, '').trim()
+      return res.status(200).json({ heard: audio ? str(parsed.heard, 800) : '', reply, meal: MEALS.includes(String(parsed.meal)) ? parsed.meal : '', items, activities, exercises })
     }
     const why = status === 504 ? 'La IA tarda demasiado. Inténtalo de nuevo.' : status === 400 || status === 403 ? 'La clave de la IA no es válida.' : status === 429 ? 'La IA está saturada o sin cuota. Prueba en un rato.' : `La IA respondió con un error (${status}).`
     return res.status(502).json({ error: why })

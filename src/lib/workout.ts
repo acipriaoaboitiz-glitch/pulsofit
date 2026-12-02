@@ -1,5 +1,6 @@
 import type { ActiveWorkout, Muscle, Routine, SessionExercise, SetLog, WorkoutSession } from './types'
-import { epley, exerciseSetsKcal } from './calc'
+import { epley, exerciseSetsKcal, suggestIntensity } from './calc'
+import { dateKey, keyToDate } from './utils'
 import { exerciseById, exerciseMet } from './exercises'
 
 /** Sets of the most recent finished session that included this exercise (done sets only). */
@@ -45,7 +46,8 @@ export function bestE1rm(sessions: WorkoutSession[], exerciseId: string): number
     for (const e of s.exercises)
       if (e.exerciseId === exerciseId)
         for (const set of e.sets)
-          if (set.done) {
+          // a set without weight is not a mark to beat
+          if (set.done && epley(set.kg, set.reps) > 0) {
             has = true
             best = Math.max(best, epley(set.kg, set.reps))
           }
@@ -62,6 +64,46 @@ export function isPr(base: number | null, earlier: SetLog[], set: SetLog): boole
   if (e <= 0) return false
   const sessionBest = Math.max(0, ...earlier.filter((s) => s.done).map((s) => epley(s.kg, s.reps)))
   return e > Math.max(base, sessionBest) + 1e-9
+}
+
+/** Exercises told as already done (chat, quick bar): every set is marked done and records are flagged. */
+export function doneExercises(sessions: WorkoutSession[], list: { exerciseId: string; sets: { kg: number; reps: number }[] }[]): SessionExercise[] {
+  const earlier = new Map<string, SetLog[]>()
+  return list.map(({ exerciseId, sets }) => {
+    const base = bestE1rm(sessions, exerciseId)
+    const before = earlier.get(exerciseId) ?? []
+    earlier.set(exerciseId, before)
+    return {
+      exerciseId,
+      restSec: 90,
+      sets: sets.map((s) => {
+        const set: SetLog = { kg: s.kg, reps: s.reps, done: true }
+        if (isPr(base, before, set)) set.pr = true
+        before.push(set)
+        return set
+      }),
+    }
+  })
+}
+
+/** A finished session for those exercises. Its length is estimated from the number of sets. */
+export function loggedSession(exercises: SessionExercise[], bodyKg: number, date: string, routineName: string): Omit<WorkoutSession, 'id' | 'u'> {
+  const sets = exercises.flatMap((e) => e.sets)
+  const durationSec = Math.max(300, sets.length * 150)
+  const volume = sessionVolume(exercises)
+  // on another day than today it is placed in the evening of that day
+  const end = date === dateKey() ? Date.now() : keyToDate(date).setHours(20, 0, 0, 0)
+  return {
+    date,
+    routineName,
+    startedAt: end - durationSec * 1000,
+    durationSec,
+    intensity: suggestIntensity(volume, durationSec / 60),
+    kcal: workoutKcal(exercises, bodyKg),
+    volume,
+    prCount: sets.filter((s) => s.pr).length,
+    exercises,
+  }
 }
 
 export const sessionVolume = (exs: SessionExercise[]): number =>

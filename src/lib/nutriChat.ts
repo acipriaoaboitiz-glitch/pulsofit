@@ -8,13 +8,33 @@ import { matchScore, normalize, searchGeneric, searchLibrary, searchStaples } fr
 import { savedToProduct, searchFoods } from './off'
 import { detectStore } from './supermarket'
 import { AiLimitError, AiUnavailableError } from './ai'
-import type { CardioKind, FoodProduct, Per100, SavedFood } from './types'
+import type { CardioKind, FoodProduct, Muscle, Per100, SavedFood } from './types'
 
 /** Sport told in the chat and not saved yet. The calories are worked out by the app, not by the AI. */
 export interface ChatActivity {
   cardio: CardioKind
   minutes: number
   yesterday: boolean
+  /** treadmill only, when the user says them */
+  speedKmh?: number
+  inclinePct?: number
+}
+
+/** Gym exercise told in the chat and not saved yet. */
+export interface ChatExercise {
+  /** "" when the app does not have this exercise yet */
+  exerciseId: string
+  name: string
+  muscle: Muscle
+  sets: { kg: number; reps: number }[]
+  yesterday: boolean
+}
+
+/** what the AI needs to know about the gym part of the app */
+export interface GymInput {
+  exercises: ChatExercise[]
+  catalog: { id: string; name: string }[]
+  plan: string
 }
 
 export interface ChatAiItem {
@@ -36,6 +56,7 @@ export interface ChatAnswer {
   meal: '' | 'desayuno' | 'comida' | 'cena' | 'snack'
   items: ChatAiItem[]
   activities: ChatActivity[]
+  exercises: ChatExercise[]
 }
 
 export type Source = 'label' | 'user' | 'mine' | 'off' | 'table' | 'ai'
@@ -82,6 +103,7 @@ export async function sendChat(input: {
   messages: { role: 'user' | 'ai'; text: string }[]
   draft: DraftItem[]
   activities: ChatActivity[]
+  gym: GymInput
   context: string
   image?: string
   /** WAV data URL */
@@ -112,7 +134,7 @@ export async function sendChat(input: {
     res = await fetch('/api/chat', {
       method: 'POST',
       headers,
-      body: JSON.stringify({ messages: input.messages, draft, activities: input.activities, context: input.context,image: base64, mimeType: meta ? /data:(.*?);/.exec(meta)?.[1] : undefined, audio: input.audio?.split(',')[1] }),
+      body: JSON.stringify({ messages: input.messages, draft, activities: input.activities, ...input.gym, context: input.context, image: base64, mimeType: meta ? /data:(.*?);/.exec(meta)?.[1] : undefined, audio: input.audio?.split(',')[1] }),
     })
   } catch {
     throw new Error('Sin conexión. Revisa internet e inténtalo de nuevo.')
@@ -126,7 +148,7 @@ export async function sendChat(input: {
     throw new Error(j.error ?? 'No he podido responder. Inténtalo de nuevo.')
   }
   const data = (await res.json()) as Partial<ChatAnswer>
-  return { reply: data.reply ?? '', heard: data.heard ?? '', meal: data.meal ?? '', items: Array.isArray(data.items) ? data.items : [], activities: Array.isArray(data.activities) ? data.activities : [] }
+  return { reply: data.reply ?? '', heard: data.heard ?? '', meal: data.meal ?? '', items: Array.isArray(data.items) ? data.items : [], activities: Array.isArray(data.activities) ? data.activities : [], exercises: Array.isArray(data.exercises) ? data.exercises : [] }
 }
 
 // ------------------------------------------------------------------ from the AI's list to the draft

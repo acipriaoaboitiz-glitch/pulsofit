@@ -9,9 +9,9 @@ import { parseMagic } from '../lib/parser'
 import type { ExerciseItem, MagicItem } from '../lib/parser'
 import { FOODS_DB } from '../lib/foodsDb'
 import { allExercises, MUSCLES } from '../lib/exercises'
-import { bestE1rm, isPr, workoutKcal } from '../lib/workout'
-import { cardioKcal, CARDIO, DEFAULT_WEIGHT_KG, epley, suggestIntensity } from '../lib/calc'
-import type { Meal, Muscle, SessionExercise, SetLog } from '../lib/types'
+import { doneExercises, loggedSession } from '../lib/workout'
+import { cardioKcal, CARDIO, DEFAULT_WEIGHT_KG, epley } from '../lib/calc'
+import type { Meal, Muscle } from '../lib/types'
 import { cn, defaultMeal, fmt, haptic, todayKey } from '../lib/utils'
 
 // ---- Web Speech API (not in lib.dom for every browser) ----
@@ -165,35 +165,14 @@ export function MagicBar({ className, suggestions, autoFocus, placeholders = EXA
 
   /** Adds the exercise (sets already done) to the running workout or saves it as a quick session. Returns kcal burned. */
   function logExercise(it: ExerciseItem, id: string): number {
-    const earlier: SetLog[] = []
-    const base = bestE1rm(state.sessions, id)
-    const sets: SetLog[] = it.sets.map((s) => {
-      const set: SetLog = { kg: s.kg, reps: s.reps, done: true }
-      if (isPr(base, earlier, set)) set.pr = true
-      earlier.push(set)
-      return set
-    })
-    const ex: SessionExercise = { exerciseId: id, sets, restSec: 90 }
+    const done = doneExercises(state.sessions, [{ exerciseId: id, sets: it.sets }])
     if (state.active) {
-      setActive({ ...state.active, exercises: [...state.active.exercises, ex] })
+      setActive({ ...state.active, exercises: [...state.active.exercises, ...done] })
       return 0
     }
-    const vol = Math.round(sets.reduce((a, s) => a + s.kg * s.reps, 0))
-    const durationSec = Math.max(300, sets.length * 150)
-    const intensity = suggestIntensity(vol, durationSec / 60)
-    const kcal = workoutKcal([ex], state.profile?.weightKg ?? DEFAULT_WEIGHT_KG)
-    addSession({
-      date: todayKey(),
-      routineName: 'Registro rápido',
-      startedAt: Date.now() - durationSec * 1000,
-      durationSec,
-      intensity,
-      kcal,
-      volume: vol,
-      prCount: sets.filter((s) => s.pr).length,
-      exercises: [ex],
-    })
-    return kcal
+    const session = loggedSession(done, state.profile?.weightKg ?? DEFAULT_WEIGHT_KG, todayKey(), 'Registro rápido')
+    addSession(session)
+    return session.kcal
   }
 
   const total = items.reduce((a, i) => a + (i.kind === 'food' ? i.kcal : 0), 0)
